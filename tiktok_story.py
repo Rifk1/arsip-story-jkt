@@ -122,7 +122,7 @@ with sync_playwright() as p:
                         if url_list:
                             img_resp = context.request.get(url_list[0])
                             if img_resp.ok:
-                                out_file = os.path.join(user_dir, f"{date_str}_{item_id}_{idx}.jpg")
+                                out_file = os.path.join(user_dir, f"{user}_{date_str}_{item_id}_{idx}.jpg")
                                 with open(out_file, "wb") as f:
                                     f.write(img_resp.body())
                                 print(f"[FOTO] Tersimpan: {out_file}")
@@ -140,7 +140,7 @@ with sync_playwright() as p:
                 if video_urls:
                     vid_resp = context.request.get(video_urls, headers={"Referer": "https://www.tiktok.com/"})
                     if vid_resp.ok and len(vid_resp.body()) > 10000:
-                        out_file = os.path.join(user_dir, f"{date_str}_{item_id}.mp4")
+                        out_file = os.path.join(user_dir, f"{user}_{date_str}_{item_id}.mp4")
                         with open(out_file, "wb") as f:
                             f.write(vid_resp.body())
                         print(f"[VIDEO] Tersimpan langsung: {out_file}")
