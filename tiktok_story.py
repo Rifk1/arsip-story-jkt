@@ -5,7 +5,7 @@ import subprocess
 from datetime import datetime
 from playwright.sync_api import sync_playwright
 
-BASE_DIR = r"."
+BASE_DIR = "."
 COOKIES_FILE = os.path.join(BASE_DIR, "cookies_tiktok.txt")
 ACCOUNTS_FILE = os.path.join(BASE_DIR, "daftar_tiktok.txt")
 ARCHIVE_FILE = os.path.join(BASE_DIR, "riwayat_tiktok.txt")
