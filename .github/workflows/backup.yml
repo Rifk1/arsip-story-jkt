@@ -18,8 +18,9 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: Pasang gallery-dl, yt-dlp, playwright & rclone
+      - name: Pasang ffmpeg, gallery-dl, yt-dlp, playwright & rclone
         run: |
+          sudo apt-get update && sudo apt-get install -y ffmpeg
           pip install -U gallery-dl "yt-dlp[default,curl-cffi]" playwright
           playwright install chromium
           curl https://rclone.org/install.sh | sudo bash
