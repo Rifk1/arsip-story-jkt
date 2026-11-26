@@ -25,11 +25,15 @@ jobs:
           curl https://rclone.org/install.sh | sudo bash
 
       - name: Pulihkan Cookies dan Konfigurasi rclone
+        env:
+          RCLONE_CONF: ${{ secrets.RCLONE_CONF }}
+          IG_COOKIES: ${{ secrets.IG_COOKIES }}
+          TIKTOK_COOKIES: ${{ secrets.TIKTOK_COOKIES }}
         run: |
           mkdir -p ~/.config/rclone
-          echo "${{ secrets.RCLONE_CONF }}" > ~/.config/rclone/rclone.conf
-          echo "${{ secrets.IG_COOKIES }}" > cookies.txt
-          echo "${{ secrets.TIKTOK_COOKIES }}" > cookies_tiktok.txt
+          printf '%s\n' "$RCLONE_CONF" > ~/.config/rclone/rclone.conf
+          printf '%s\n' "$IG_COOKIES" > cookies.txt
+          printf '%s\n' "$TIKTOK_COOKIES" > cookies_tiktok.txt
 
       - name: Tarik database riwayat lama dari Google Drive
         run: |
