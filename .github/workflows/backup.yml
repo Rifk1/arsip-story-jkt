@@ -2,7 +2,7 @@ name: Auto Backup IG & TikTok Story
 
 on:
   schedule:
-    - cron: '0 */12 * * *'
+    - cron: '17 1,13 * * *'
   workflow_dispatch:
 
 jobs:
