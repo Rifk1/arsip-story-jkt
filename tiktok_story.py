@@ -1,4 +1,5 @@
 import os
+import sys
 import time
 import random
 import subprocess
@@ -7,7 +8,7 @@ from playwright.sync_api import sync_playwright
 
 WIB = timezone(timedelta(hours=7))
 
-BASE_DIR = "."
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 COOKIES_FILE = os.path.join(BASE_DIR, "cookies_tiktok.txt")
 ACCOUNTS_FILE = os.path.join(BASE_DIR, "daftar_tiktok.txt")
 ARCHIVE_FILE = os.path.join(BASE_DIR, "riwayat_tiktok.txt")
@@ -58,11 +59,19 @@ cookies = load_netscape_cookies(COOKIES_FILE)
 archived_ids = load_archive(ARCHIVE_FILE)
 
 with sync_playwright() as p:
-    browser = p.chromium.launch(headless=True)
+    browser = p.chromium.launch(
+        headless=True,
+        args=[
+            "--disable-blink-features=AutomationControlled",
+            "--no-sandbox",
+            "--disable-dev-shm-usage"
+        ]
+    )
     context = browser.new_context(
         user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
         viewport={"width": 1280, "height": 800}
     )
+    context.add_init_script("Object.defineProperty(navigator, 'webdriver', {get: () => undefined})")
     if cookies:
         context.add_cookies(cookies)
 
@@ -76,13 +85,20 @@ with sync_playwright() as p:
         story_items = {}
 
         def handle_response(response):
-            if "/api/story/item_list" in response.url and response.status == 200:
+            if "/api/story/" in response.url and response.status == 200:
                 try:
                     data = response.json()
-                    for item in data.get("itemList", []):
-                        item_id = item.get("id")
-                        if item_id:
-                            story_items[item_id] = item
+                    items = data.get("itemList") or data.get("items") or []
+                    now_ts = int(time.time())
+                    for item in items:
+                        item_id = str(item.get("id", ""))
+                        author_id = item.get("author", {}).get("uniqueId", "")
+                        create_time = int(item.get("createTime", 0))
+                        is_recent_story = (now_ts - create_time) <= 90000
+                        has_story_flag = bool(item.get("isStory") or item.get("storyInfo"))
+                        if item_id and (not author_id or author_id.lower() == user.lower()):
+                            if has_story_flag or is_recent_story:
+                                story_items[item_id] = item
                 except Exception:
                     pass
 
@@ -95,7 +111,33 @@ with sync_playwright() as p:
             avatar = page.locator('[data-e2e="user-avatar"]').first
             if avatar.count() > 0:
                 avatar.click(force=True)
-                page.wait_for_timeout(4500)
+                page.wait_for_timeout(4000)
+                print(f"   [Awal] Total story terkumpul: {len(story_items)}")
+
+                no_new_count = 0
+                for step in range(15):
+                    prev_count = len(story_items)
+
+                    next_btn = page.locator('button[aria-label*="Next"], button[data-e2e*="arrow-right"], [class*="Story"] button svg').last
+                    if next_btn.count() > 0 and next_btn.is_visible():
+                        try:
+                            next_btn.click(force=True)
+                        except Exception:
+                            page.keyboard.press("ArrowRight")
+                    else:
+                        page.keyboard.press("ArrowRight")
+
+                    page.wait_for_timeout(2000)
+                    curr_count = len(story_items)
+                    print(f"   [Slide {step+2}] Total story terkumpul: {curr_count}")
+
+                    if curr_count == prev_count:
+                        no_new_count += 1
+                    else:
+                        no_new_count = 0
+
+                    if no_new_count >= 3:
+                        break
         except Exception as e:
             print(f"[WARN] Kendala memuat profil {user}: {e}")
 
@@ -116,7 +158,7 @@ with sync_playwright() as p:
                 create_time = item.get("createTime", int(time.time()))
                 date_str = datetime.fromtimestamp(int(create_time), tz=WIB).strftime("%Y%m%d")
 
-                # 1. Cek jika Story berupa Foto (ImagePost)
+                # 1. Story Foto (ImagePost)
                 images = item.get("imagePost", {}).get("images", [])
                 if images:
                     for idx, img in enumerate(images, 1):
@@ -132,57 +174,22 @@ with sync_playwright() as p:
                     archived_ids.add(item_id)
                     continue
 
-                # 2. Ambil langsung URL video MP4 dari data API Playwright
-             # 2. Prioritaskan downloadAddr (sumber asli), lalu bitrate/ukuran terbesar
-                video_urls = ""
-                dl_list = item.get("video", {}).get("downloadAddr", "")
-                if isinstance(dl_list, list) and dl_list:
-                    video_urls = dl_list[0]
-                elif isinstance(dl_list, str) and dl_list:
-                    video_urls = dl_list
-
-                if not video_urls:
-                    bitrate_list = item.get("video", {}).get("bitrateInfo", [])
-                    if bitrate_list:
-                        # Urutkan berdasarkan DataSize (ukuran byte) atau Bitrate terbesar
-                        best_stream = max(
-                            bitrate_list,
-                            key=lambda x: (x.get("PlayAddr", {}).get("DataSize", 0), x.get("Bitrate", 0))
-                        )
-                        url_list = best_stream.get("PlayAddr", {}).get("UrlList", [])
-                        if url_list:
-                            video_urls = url_list[0]
-
-                if not video_urls:
-                    video_urls = item.get("video", {}).get("playAddr", "")
-
-                downloaded = False
-                if video_urls:
-                    vid_resp = context.request.get(video_urls, headers={"Referer": "https://www.tiktok.com/"})
-                    if vid_resp.ok and len(vid_resp.body()) > 10000:
-                        out_file = os.path.join(user_dir, f"{user}_{date_str}_{item_id}.mp4")
-                        with open(out_file, "wb") as f:
-                            f.write(vid_resp.body())
-                        print(f"[VIDEO] Tersimpan langsung: {out_file}")
-                        downloaded = True
-
-                # 3. Cadangan via yt-dlp jika unduhan langsung belum berhasil
-                if not downloaded:
-                    story_url = f"https://www.tiktok.com/@{user}/video/{item_id}"
-                    user_out = os.path.join(user_dir, "%(upload_date)s_%(id)s.%(ext)s")
-                    cmd = [
-                        "py", "-m", "yt_dlp",
-                        "--cookies", COOKIES_FILE,
-                        "--impersonate", "chrome",
-                        "--download-archive", ARCHIVE_FILE,
-                        "--no-warnings",
-                        "-o", user_out,
-                        story_url
-                    ]
-                    subprocess.run(cmd)
-                else:
-                    save_archive(ARCHIVE_FILE, item_id)
-                    archived_ids.add(item_id)
+                # 2. Unduh Video via yt-dlp (API mobile TikTok untuk kualitas asli tertinggi)
+                story_url = f"https://www.tiktok.com/@{user}/video/{item_id}"
+                user_out = os.path.join(user_dir, f"{user}_{date_str}_{item_id}.%(ext)s")
+                cmd = [
+                    sys.executable, "-m", "yt_dlp",
+                    "--cookies", COOKIES_FILE,
+                    "--impersonate", "chrome",
+                    "--download-archive", ARCHIVE_FILE,
+                    "-S", "res,br,size",
+                    "-f", "bv*+ba/b",
+                    "--no-warnings",
+                    "-o", user_out,
+                    story_url
+                ]
+                subprocess.run(cmd)
+                archived_ids.add(item_id)
 
                 time.sleep(random.uniform(1.5, 3.0))
 
