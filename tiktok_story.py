@@ -2,7 +2,8 @@ import os
 import time
 import random
 import subprocess
-from datetime import datetime
+from datetime import datetime, timezone, timedelta
+WIB = timezone(timedelta(hours=7))
 from playwright.sync_api import sync_playwright
 
 BASE_DIR = "."
