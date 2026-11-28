@@ -3,8 +3,9 @@ import time
 import random
 import subprocess
 from datetime import datetime, timezone, timedelta
-WIB = timezone(timedelta(hours=7))
 from playwright.sync_api import sync_playwright
+
+WIB = timezone(timedelta(hours=7))
 
 BASE_DIR = "."
 COOKIES_FILE = os.path.join(BASE_DIR, "cookies_tiktok.txt")
