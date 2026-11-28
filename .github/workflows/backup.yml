@@ -57,7 +57,7 @@ jobs:
 
       - name: Upload hasil unduhan & database riwayat ke Google Drive
         run: |
-          rclone copy instagram gdrive:Backup_Story_JKT/instagram --create-empty-src-dirs || true
-          rclone copy tiktok_story gdrive:Backup_Story_JKT/tiktok_story --create-empty-src-dirs || true
-          [ -f riwayat.sqlite3 ] && rclone copyto riwayat.sqlite3 gdrive:Backup_Story_JKT/riwayat.sqlite3
-          [ -f riwayat_tiktok.txt ] && rclone copyto riwayat_tiktok.txt gdrive:Backup_Story_JKT/riwayat_tiktok.txt
+         [ -d instagram ] && rclone copy instagram gdrive:Backup_Story_JKT/instagram --create-empty-src-dirs || true
+          [ -d tiktok_story ] && rclone copy tiktok_story gdrive:Backup_Story_JKT/tiktok_story --create-empty-src-dirs || true
+          [ -f riwayat.sqlite3 ] && rclone copyto riwayat.sqlite3 gdrive:Backup_Story_JKT/riwayat.sqlite3 || true
+          [ -f riwayat_tiktok.txt ] && rclone copyto riwayat_tiktok.txt gdrive:Backup_Story_JKT/riwayat_tiktok.txt || true
