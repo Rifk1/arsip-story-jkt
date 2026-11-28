@@ -113,7 +113,7 @@ with sync_playwright() as p:
                     continue
 
                 create_time = item.get("createTime", int(time.time()))
-                date_str = datetime.fromtimestamp(int(create_time)).strftime("%Y%m%d")
+                date_str = datetime.fromtimestamp(int(create_time), tz=WIB).strftime("%Y%m%d")
 
                 # 1. Cek jika Story berupa Foto (ImagePost)
                 images = item.get("imagePost", {}).get("images", [])
