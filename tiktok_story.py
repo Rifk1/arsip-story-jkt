@@ -133,14 +133,25 @@ with sync_playwright() as p:
                     continue
 
                 # 2. Ambil langsung URL video MP4 dari data API Playwright
-              video_urls = ""
-                bitrate_list = item.get("video", {}).get("bitrateInfo", [])
-                if bitrate_list:
-                    # Urutkan dari Bitrate terbesar ke terkecil
-                    best_stream = max(bitrate_list, key=lambda x: x.get("Bitrate", 0))
-                    url_list = best_stream.get("PlayAddr", {}).get("UrlList", [])
-                    if url_list:
-                        video_urls = url_list[0]
+             # 2. Prioritaskan downloadAddr (sumber asli), lalu bitrate/ukuran terbesar
+                video_urls = ""
+                dl_list = item.get("video", {}).get("downloadAddr", "")
+                if isinstance(dl_list, list) and dl_list:
+                    video_urls = dl_list[0]
+                elif isinstance(dl_list, str) and dl_list:
+                    video_urls = dl_list
+
+                if not video_urls:
+                    bitrate_list = item.get("video", {}).get("bitrateInfo", [])
+                    if bitrate_list:
+                        # Urutkan berdasarkan DataSize (ukuran byte) atau Bitrate terbesar
+                        best_stream = max(
+                            bitrate_list,
+                            key=lambda x: (x.get("PlayAddr", {}).get("DataSize", 0), x.get("Bitrate", 0))
+                        )
+                        url_list = best_stream.get("PlayAddr", {}).get("UrlList", [])
+                        if url_list:
+                            video_urls = url_list[0]
 
                 if not video_urls:
                     video_urls = item.get("video", {}).get("playAddr", "")
