@@ -12,10 +12,10 @@ jobs:
       TZ: Asia/Jakarta
     steps:
       - name: Ambil file dari repositori
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Siapkan Python 3.12
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version: '3.12'
 
@@ -31,35 +31,26 @@ jobs:
         env:
           RCLONE_CONF: ${{ secrets.RCLONE_CONF }}
           IG_COOKIES: ${{ secrets.IG_COOKIES }}
-          _COOKIES: ${{ secrets._COOKIES }}
+          TIKTOK_COOKIES: ${{ secrets.TIKTOK_COOKIES }}
         run: |
           mkdir -p ~/.config/rclone
           printf '%s\n' "$RCLONE_CONF" > ~/.config/rclone/rclone.conf
           printf '%s\n' "$IG_COOKIES" > cookies.txt
-          printf '%s\n' "$_COOKIES" > cookies_.txt
+          printf '%s\n' "$TIKTOK_COOKIES" > cookies_tiktok.txt
 
       - name: Tarik database riwayat lama dari Google Drive
         run: |
-          rclone copy gdrive:Backup_Story_JKT/riwayat.sqlite3 . || true
-          rclone copy gdrive:Backup_Story_JKT/riwayat_.txt . || true
+          rclone copy gdrive:Backup_Story_JKT/riwayat_ig.txt . || true
+          rclone copy gdrive:Backup_Story_JKT/riwayat_tiktok.txt . || true
 
-      #- name: Jalankan Download Instagram Story
-        #run: |
-          #while IFS= read -r user || [ -n "$user" ]; do
-            #user=$(echo "$user" | tr -d '\r' | xargs)
-            #[ -z "$user" ] && continue
-            #echo "=== Mengecek IG: $user ==="
-            #python -m gallery_dl --cookies cookies.txt gallery-dl --cookies cookies.txt --download-archive riwayat_ig.txt -d "./ig_story" -i daftar_ig.txt --sleep 2-5 --sleep-request 1-3 -d . -o "extractor.instagram.filename={username}_{_now:%Y%m%d}_{media_id}.{extension}" -o "extractor.instagram.videos=true" -o "downloader.ytdl.format=bestvideo+bestaudio/best" "https://www.instagram.com/stories/$user/" || true
-          #done < daftar_akun.txt
-
-      - name: Jalankan Download  Story
+      - name: Jalankan Download Story
         run: |
           python ig_story.py || true
-          #python tiktok_story.py || true
+          python tiktok_story.py || true
 
       - name: Upload hasil unduhan & database riwayat ke Google Drive
         run: |
-         [ -d instagram ] && rclone copy instagram gdrive:Backup_Story_JKT/instagram --create-empty-src-dirs || true
-          [ -d tiktok_story ] && rclone copy tiktok_story gdrive:Backup_Story_JKT/tiktok_story --create-empty-src-dirs || true
-          [ -f riwayat.sqlite3 ] && rclone copyto riwayat.sqlite3 gdrive:Backup_Story_JKT/riwayat.sqlite3 || true
-          [ -f riwayat_tiktok.txt ] && rclone copyto riwayat_tiktok.txt gdrive:Backup_Story_JKT/riwayat_tiktok.txt || true
+          [ -d ig_story/instagram ] && rclone copy ig_story/instagram gdrive:Backup_Story_JKT/instagram --create-empty-src-dirs -v || true
+          [ -d tiktok_story ] && rclone copy tiktok_story gdrive:Backup_Story_JKT/tiktok_story --create-empty-src-dirs -v || true
+          [ -f riwayat_ig.txt ] && rclone copyto riwayat_ig.txt gdrive:Backup_Story_JKT/riwayat_ig.txt -v || true
+          [ -f riwayat_tiktok.txt ] && rclone copyto riwayat_tiktok.txt gdrive:Backup_Story_JKT/riwayat_tiktok.txt -v || true
