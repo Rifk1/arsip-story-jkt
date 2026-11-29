@@ -24,8 +24,6 @@ for idx, user in enumerate(usernames, 1):
         "--cookies", COOKIES_FILE,
         "--download-archive", ARCHIVE_FILE,
         "-d", OUTPUT_DIR,
-        "-o", 'directory=["{username}"]',
-        "-o", "filename={username}_{date:%Y%m%d}_{media_id}.{extension}",
         story_url
     ]
 
