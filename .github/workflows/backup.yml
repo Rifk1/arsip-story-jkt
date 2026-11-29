@@ -43,14 +43,14 @@ jobs:
           rclone copy gdrive:Backup_Story_JKT/riwayat.sqlite3 . || true
           rclone copy gdrive:Backup_Story_JKT/riwayat_.txt . || true
 
-      - name: Jalankan Download Instagram Story
-        run: |
-          while IFS= read -r user || [ -n "$user" ]; do
-            user=$(echo "$user" | tr -d '\r' | xargs)
-            [ -z "$user" ] && continue
-            echo "=== Mengecek IG: $user ==="
-            python -m gallery_dl --cookies cookies.txt gallery-dl --cookies cookies.txt --download-archive riwayat_ig.txt -d "./ig_story" -i daftar_ig.txt --sleep 2-5 --sleep-request 1-3 -d . -o "extractor.instagram.filename={username}_{_now:%Y%m%d}_{media_id}.{extension}" -o "extractor.instagram.videos=true" -o "downloader.ytdl.format=bestvideo+bestaudio/best" "https://www.instagram.com/stories/$user/" || true
-          done < daftar_akun.txt
+      #- name: Jalankan Download Instagram Story
+        #run: |
+          #while IFS= read -r user || [ -n "$user" ]; do
+            #user=$(echo "$user" | tr -d '\r' | xargs)
+            #[ -z "$user" ] && continue
+            #echo "=== Mengecek IG: $user ==="
+            #python -m gallery_dl --cookies cookies.txt gallery-dl --cookies cookies.txt --download-archive riwayat_ig.txt -d "./ig_story" -i daftar_ig.txt --sleep 2-5 --sleep-request 1-3 -d . -o "extractor.instagram.filename={username}_{_now:%Y%m%d}_{media_id}.{extension}" -o "extractor.instagram.videos=true" -o "downloader.ytdl.format=bestvideo+bestaudio/best" "https://www.instagram.com/stories/$user/" || true
+          #done < daftar_akun.txt
 
       - name: Jalankan Download  Story
         run: |
