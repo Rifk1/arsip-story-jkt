@@ -10,6 +10,10 @@ ACCOUNTS_FILE = os.path.join(BASE_DIR, "daftar_ig.txt")
 ARCHIVE_FILE = os.path.join(BASE_DIR, "riwayat_ig.txt")
 OUTPUT_DIR = os.path.join(BASE_DIR, "ig_story")
 
+if not os.path.exists(ACCOUNTS_FILE):
+    print(f"[ERROR] File {ACCOUNTS_FILE} tidak ditemukan!")
+    sys.exit(1)
+
 with open(ACCOUNTS_FILE, encoding="utf-8") as f:
     usernames = [line.strip().lstrip("@") for line in f if line.strip()]
 
@@ -29,8 +33,6 @@ for idx, user in enumerate(usernames, 1):
 
     result = subprocess.run(cmd, capture_output=True, text=True)
     output_lines = [line.strip() for line in result.stdout.splitlines() if line.strip()]
-
-    # Filter baris yang menunjukkan file baru terunduh (bukan yang di-skip tanda '#')
     downloaded_files = [line for line in output_lines if not line.startswith("#")]
 
     if downloaded_files:
