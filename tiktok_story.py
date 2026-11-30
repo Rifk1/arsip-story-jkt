@@ -204,34 +204,58 @@ with sync_playwright() as p:
                     archived_ids.add(item_id)
                     continue
 
-                # 2. Unduh Video Kualitas Tertinggi (1080p) via yt-dlp API Mobile
+                # 2. Unduh Video Kualitas Asli 1080p (HD) tanpa watermark via API
                 story_url = f"https://www.tiktok.com/@{user}/video/{item_id}"
-                user_out = os.path.join(user_dir, f"{user}_{date_str}_{item_id}.%(ext)s")
-                cmd = [
-                    sys.executable, "-m", "yt_dlp",
-                    "--cookies", COOKIES_FILE,
-                    "--download-archive", ARCHIVE_FILE,
-                    "--extractor-args", "tiktok:api_hostname=api22-normal-c-useast2a.tiktokv.com;app_info=7355728856979392262",
-                    "-S", "res,br,size",
-                    "-f", "bv*[width>=1080]+ba/bv*+ba/b",
-                    "--merge-output-format", "mp4",
-                    "--no-warnings",
-                    "-o", user_out,
-                    story_url
-                ]
-                res = subprocess.run(cmd)
+                out_mp4 = os.path.join(user_dir, f"{user}_{date_str}_{item_id}.mp4")
+                downloaded_hd = False
 
-                # 3. Cadangan langsung dari JSON bitrateInfo tertinggi jika yt-dlp gagal
-                if res.returncode != 0:
+                try:
+                    api_resp = context.request.post(
+                        "https://www.tikwm.com/api/",
+                        form={"url": story_url, "hd": "1"},
+                        timeout=20000
+                    )
+                    if api_resp.ok:
+                        res_json = api_resp.json()
+                        hd_url = res_json.get("data", {}).get("hdplay") or res_json.get("data", {}).get("play")
+                        if hd_url:
+                            if hd_url.startswith("/"):
+                                hd_url = "https://www.tikwm.com" + hd_url
+                            vid_resp = context.request.get(hd_url, timeout=60000)
+                            if vid_resp.ok and len(vid_resp.body()) > 100000:
+                                with open(out_mp4, "wb") as f:
+                                    f.write(vid_resp.body())
+                                save_archive(ARCHIVE_FILE, item_id)
+                                print(f"[VIDEO-HD] Tersimpan ({len(vid_resp.body()) // 1024} KB): {out_mp4}")
+                                downloaded_hd = True
+                except Exception as e:
+                    print(f"[WARN] Jalur HD API dilewati ({e}), beralih ke cadangan...")
+
+                # 3. Jalur Cadangan: JSON bitrateInfo tertinggi atau yt-dlp
+                if not downloaded_hd:
                     direct_url = get_highest_bitrate_url(item)
                     if direct_url:
                         vid_resp = context.request.get(direct_url)
                         if vid_resp.ok:
-                            out_mp4 = os.path.join(user_dir, f"{user}_{date_str}_{item_id}.mp4")
                             with open(out_mp4, "wb") as f:
                                 f.write(vid_resp.body())
                             save_archive(ARCHIVE_FILE, item_id)
                             print(f"[VIDEO-JSON] Tersimpan: {out_mp4}")
+                            downloaded_hd = True
+
+                if not downloaded_hd:
+                    user_out = os.path.join(user_dir, f"{user}_{date_str}_{item_id}.%(ext)s")
+                    cmd = [
+                        sys.executable, "-m", "yt_dlp",
+                        "--cookies", COOKIES_FILE,
+                        "--download-archive", ARCHIVE_FILE,
+                        "-S", "res,br,size",
+                        "-f", "bv*+ba/b",
+                        "--no-warnings",
+                        "-o", user_out,
+                        story_url
+                    ]
+                    subprocess.run(cmd)
 
                 archived_ids.add(item_id)
                 time.sleep(random.uniform(1.5, 3.0))
