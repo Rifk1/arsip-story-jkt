@@ -81,7 +81,7 @@ def get_highest_bitrate_url(item):
 
 
 with open(ACCOUNTS_FILE, encoding="utf-8") as f:
-    usernames = [jkt48.lily] #[line.strip().lstrip("@") for line in f if line.strip()]
+    usernames = ["jkt48.lily"] #[line.strip().lstrip("@") for line in f if line.strip()]
 
 cookies = load_netscape_cookies(COOKIES_FILE)
 archived_ids = set() #load_archive(ARCHIVE_FILE)
