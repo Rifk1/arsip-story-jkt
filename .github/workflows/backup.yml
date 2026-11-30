@@ -45,7 +45,7 @@ jobs:
 
       - name: Jalankan Download Story
         run: |
-          python ig_story.py || true
+          #python ig_story.py || true
           python tiktok_story.py || true
 
       - name: Upload hasil unduhan & database riwayat ke Google Drive
