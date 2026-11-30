@@ -14,6 +14,7 @@ ACCOUNTS_FILE = os.path.join(BASE_DIR, "daftar_tiktok.txt")
 ARCHIVE_FILE = os.path.join(BASE_DIR, "riwayat_tiktok.txt")
 OUTPUT_DIR = os.path.join(BASE_DIR, "tiktok_story")
 
+
 def load_netscape_cookies(filepath):
     cookies = []
     if not os.path.exists(filepath):
@@ -42,15 +43,42 @@ def load_netscape_cookies(filepath):
                 cookies.append(cookie)
     return cookies
 
+
 def load_archive(filepath):
     if not os.path.exists(filepath):
         return set()
     with open(filepath, encoding="utf-8") as f:
         return set(line.strip().split()[-1] for line in f if line.strip())
 
+
 def save_archive(filepath, item_id):
     with open(filepath, "a", encoding="utf-8") as f:
         f.write(f"tiktok {item_id}\n")
+
+
+def get_highest_bitrate_url(item):
+    video = item.get("video", {})
+    bitrate_list = video.get("bitrateInfo", [])
+    if bitrate_list:
+        sorted_streams = sorted(
+            bitrate_list,
+            key=lambda x: (
+                x.get("PlayAddr", {}).get("Width", 0),
+                x.get("Bitrate", 0)
+            ),
+            reverse=True
+        )
+        for stream in sorted_streams:
+            urls = stream.get("PlayAddr", {}).get("UrlList", [])
+            if urls:
+                return urls[0]
+    play_urls = video.get("playAddr", {}).get("urlList", []) if isinstance(video.get("playAddr"), dict) else []
+    if play_urls:
+        return play_urls[0]
+    if isinstance(video.get("playAddr"), str) and video.get("playAddr").startswith("http"):
+        return video.get("playAddr")
+    return None
+
 
 with open(ACCOUNTS_FILE, encoding="utf-8") as f:
     usernames = [line.strip().lstrip("@") for line in f if line.strip()]
@@ -69,7 +97,9 @@ with sync_playwright() as p:
     )
     context = browser.new_context(
         user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
-        viewport={"width": 1280, "height": 800}
+        viewport={"width": 1080, "height": 1920},
+        screen={"width": 1080, "height": 1920},
+        device_scale_factor=2
     )
     context.add_init_script("Object.defineProperty(navigator, 'webdriver', {get: () => undefined})")
     if cookies:
@@ -77,9 +107,9 @@ with sync_playwright() as p:
 
     page = context.new_page()
 
-    for user in usernames:
+    for idx, user in enumerate(usernames, 1):
         print("==========================================")
-        print(f"Mengecek TikTok Story akun: {user}")
+        print(f"[{idx}/{len(usernames)}] Mengecek TikTok Story akun: {user}")
         print("==========================================")
 
         story_items = {}
@@ -161,12 +191,12 @@ with sync_playwright() as p:
                 # 1. Story Foto (ImagePost)
                 images = item.get("imagePost", {}).get("images", [])
                 if images:
-                    for idx, img in enumerate(images, 1):
+                    for img_idx, img in enumerate(images, 1):
                         url_list = img.get("imageURL", {}).get("urlList", [])
                         if url_list:
                             img_resp = context.request.get(url_list[0])
                             if img_resp.ok:
-                                out_file = os.path.join(user_dir, f"{user}_{date_str}_{item_id}_{idx}.jpg")
+                                out_file = os.path.join(user_dir, f"{user}_{date_str}_{item_id}_{img_idx}.jpg")
                                 with open(out_file, "wb") as f:
                                     f.write(img_resp.body())
                                 print(f"[FOTO] Tersimpan: {out_file}")
@@ -174,29 +204,39 @@ with sync_playwright() as p:
                     archived_ids.add(item_id)
                     continue
 
-                # 2. Unduh Video via yt-dlp (API mobile TikTok untuk kualitas asli tertinggi)
+                # 2. Unduh Video Kualitas Tertinggi (1080p) via yt-dlp API Mobile
                 story_url = f"https://www.tiktok.com/@{user}/video/{item_id}"
                 user_out = os.path.join(user_dir, f"{user}_{date_str}_{item_id}.%(ext)s")
                 cmd = [
                     sys.executable, "-m", "yt_dlp",
                     "--cookies", COOKIES_FILE,
-                    "--impersonate", "chrome",
                     "--download-archive", ARCHIVE_FILE,
+                    "--extractor-args", "tiktok:api_hostname=api22-normal-c-useast2a.tiktokv.com;app_info=7355728856979392262",
                     "-S", "res,br,size",
-                    "-f", "bv*+ba/b",
+                    "-f", "bv*[width>=1080]+ba/bv*+ba/b",
+                    "--merge-output-format", "mp4",
                     "--no-warnings",
                     "-o", user_out,
                     story_url
                 ]
-                subprocess.run(cmd)
-                archived_ids.add(item_id)
+                res = subprocess.run(cmd)
 
+                # 3. Cadangan langsung dari JSON bitrateInfo tertinggi jika yt-dlp gagal
+                if res.returncode != 0:
+                    direct_url = get_highest_bitrate_url(item)
+                    if direct_url:
+                        vid_resp = context.request.get(direct_url)
+                        if vid_resp.ok:
+                            out_mp4 = os.path.join(user_dir, f"{user}_{date_str}_{item_id}.mp4")
+                            with open(out_mp4, "wb") as f:
+                                f.write(vid_resp.body())
+                            save_archive(ARCHIVE_FILE, item_id)
+                            print(f"[VIDEO-JSON] Tersimpan: {out_mp4}")
+
+                archived_ids.add(item_id)
                 time.sleep(random.uniform(1.5, 3.0))
 
-        jeda = random.randint(2, 5)
-        print(f"Menunggu {jeda} detik sebelum lanjut ke akun berikutnya...\n")
-        time.sleep(jeda)
-
-    browser.close()
-
-print("Selesai! Semua TikTok Story aktif sudah diperiksa.")
+        if idx < len(usernames):
+            jeda = random.randint(2, 5)
+            print(f"Menunggu {jeda} detik sebelum lanjut ke akun berikutnya...\n")
+            time.sleep
