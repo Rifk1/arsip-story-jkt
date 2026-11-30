@@ -139,10 +139,10 @@ def get_all_candidate_urls(item):
 
 
 with open(ACCOUNTS_FILE, encoding="utf-8") as f:
-    usernames = ["jkt48.lily"]  # Ubah kembali ke [line.strip().lstrip("@") for line in f if line.strip()] setelah tes selesai
+    usernames =   [line.strip().lstrip("@") for line in f if line.strip()]  #Ubah kembali ke ["jkt48.lily"] setelah tes selesai 
 
 cookies = load_netscape_cookies(COOKIES_FILE)
-archived_ids = set()  # Ubah kembali ke load_archive(ARCHIVE_FILE) setelah tes selesai
+archived_ids =  load_archive(ARCHIVE_FILE) # Ubah kembali ke set()  setelah tes selesai
 
 with sync_playwright() as p:
     browser = p.chromium.launch(
