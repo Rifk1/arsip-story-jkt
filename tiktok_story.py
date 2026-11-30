@@ -56,13 +56,17 @@ def save_archive(filepath, item_id):
         f.write(f"tiktok {item_id}\n")
 
 
-def get_highest_bitrate_url(item):
+def get_all_candidate_urls(item):
     video = item.get("video", {})
+    candidates = []
+
+    # 1. Cek daftar bitrateInfo dari resolusi & ukuran file terbesar
     bitrate_list = video.get("bitrateInfo", [])
     if bitrate_list:
         sorted_streams = sorted(
             bitrate_list,
             key=lambda x: (
+                x.get("PlayAddr", {}).get("DataSize", 0),
                 x.get("PlayAddr", {}).get("Width", 0),
                 x.get("Bitrate", 0)
             ),
@@ -70,21 +74,38 @@ def get_highest_bitrate_url(item):
         )
         for stream in sorted_streams:
             urls = stream.get("PlayAddr", {}).get("UrlList", [])
+            w = stream.get("PlayAddr", {}).get("Width", "?")
+            h = stream.get("PlayAddr", {}).get("Height", "?")
+            br = stream.get("Bitrate", 0)
             if urls:
-                return urls[0]
-    play_urls = video.get("playAddr", {}).get("urlList", []) if isinstance(video.get("playAddr"), dict) else []
-    if play_urls:
-        return play_urls[0]
-    if isinstance(video.get("playAddr"), str) and video.get("playAddr").startswith("http"):
-        return video.get("playAddr")
-    return None
+                candidates.append((f"TikTok-{w}x{h}-br{br}", urls[0]))
+
+    # 2. Cek downloadAddr (sering menyimpan file master original 1080p)
+    dl_addr = video.get("downloadAddr")
+    if isinstance(dl_addr, dict):
+        dl_urls = dl_addr.get("urlList", [])
+        if dl_urls:
+            candidates.append(("TikTok-downloadAddr", dl_urls[0]))
+    elif isinstance(dl_addr, str) and dl_addr.startswith("http"):
+        candidates.append(("TikTok-downloadAddr", dl_addr))
+
+    # 3. Cek playAddr utama
+    play_addr = video.get("playAddr")
+    if isinstance(play_addr, dict):
+        pl_urls = play_addr.get("urlList", [])
+        if pl_urls:
+            candidates.append(("TikTok-playAddr", pl_urls[0]))
+    elif isinstance(play_addr, str) and play_addr.startswith("http"):
+        candidates.append(("TikTok-playAddr", play_addr))
+
+    return candidates
 
 
 with open(ACCOUNTS_FILE, encoding="utf-8") as f:
-    usernames = ["jkt48.lily"] #[line.strip().lstrip("@") for line in f if line.strip()]
+    usernames = ["jkt48.lily"]  # [line.strip().lstrip("@") for line in f if line.strip()]
 
 cookies = load_netscape_cookies(COOKIES_FILE)
-archived_ids = set() #load_archive(ARCHIVE_FILE)
+archived_ids = set()  # load_archive(ARCHIVE_FILE)
 
 with sync_playwright() as p:
     browser = p.chromium.launch(
@@ -204,11 +225,13 @@ with sync_playwright() as p:
                     archived_ids.add(item_id)
                     continue
 
-                # 2. Unduh Video Kualitas Asli 1080p (HD) tanpa watermark via API
+                # 2. Bandingkan semua sumber video dan pilih yang ukurannya paling besar (1080p master)
                 story_url = f"https://www.tiktok.com/@{user}/video/{item_id}"
                 out_mp4 = os.path.join(user_dir, f"{user}_{date_str}_{item_id}.mp4")
-                downloaded_hd = False
 
+                candidates = get_all_candidate_urls(item)
+
+                # Tambahkan kandidat dari TikWM HD API
                 try:
                     api_resp = context.request.post(
                         "https://www.tikwm.com/api/",
@@ -217,33 +240,42 @@ with sync_playwright() as p:
                     )
                     if api_resp.ok:
                         res_json = api_resp.json()
-                        hd_url = res_json.get("data", {}).get("hdplay") or res_json.get("data", {}).get("play")
+                        hd_url = res_json.get("data", {}).get("hdplay")
                         if hd_url:
                             if hd_url.startswith("/"):
                                 hd_url = "https://www.tikwm.com" + hd_url
-                            vid_resp = context.request.get(hd_url, timeout=60000)
-                            if vid_resp.ok and len(vid_resp.body()) > 100000:
-                                with open(out_mp4, "wb") as f:
-                                    f.write(vid_resp.body())
-                                save_archive(ARCHIVE_FILE, item_id)
-                                print(f"[VIDEO-HD] Tersimpan ({len(vid_resp.body()) // 1024} KB): {out_mp4}")
-                                downloaded_hd = True
-                except Exception as e:
-                    print(f"[WARN] Jalur HD API dilewati ({e}), beralih ke cadangan...")
+                            candidates.insert(0, ("TikWM-hdplay", hd_url))
+                except Exception:
+                    pass
 
-                # 3. Jalur Cadangan: JSON bitrateInfo tertinggi atau yt-dlp
-                if not downloaded_hd:
-                    direct_url = get_highest_bitrate_url(item)
-                    if direct_url:
-                        vid_resp = context.request.get(direct_url)
-                        if vid_resp.ok:
-                            with open(out_mp4, "wb") as f:
-                                f.write(vid_resp.body())
-                            save_archive(ARCHIVE_FILE, item_id)
-                            print(f"[VIDEO-JSON] Tersimpan: {out_mp4}")
-                            downloaded_hd = True
+                best_body = None
+                best_size = 0
+                best_source = ""
 
-                if not downloaded_hd:
+                for label, url in candidates[:4]:
+                    try:
+                        resp = context.request.get(
+                            url,
+                            headers={"Referer": "https://www.tiktok.com/"},
+                            timeout=60000
+                        )
+                        if resp.ok:
+                            body = resp.body()
+                            size_kb = len(body) // 1024
+                            print(f"   [Cek Kualitas] {label}: {size_kb} KB")
+                            if len(body) > best_size and len(body) > 50000:
+                                best_size = len(body)
+                                best_body = body
+                                best_source = label
+                    except Exception:
+                        continue
+
+                if best_body:
+                    with open(out_mp4, "wb") as f:
+                        f.write(best_body)
+                    save_archive(ARCHIVE_FILE, item_id)
+                    print(f"[VIDEO-TERBAIK] {best_source} -> Tersimpan ({best_size // 1024} KB): {out_mp4}")
+                else:
                     user_out = os.path.join(user_dir, f"{user}_{date_str}_{item_id}.%(ext)s")
                     cmd = [
                         sys.executable, "-m", "yt_dlp",
@@ -263,4 +295,8 @@ with sync_playwright() as p:
         if idx < len(usernames):
             jeda = random.randint(2, 5)
             print(f"Menunggu {jeda} detik sebelum lanjut ke akun berikutnya...\n")
-            time.sleep
+            time.sleep(jeda)
+
+    browser.close()
+
+print("Selesai! Semua TikTok Story aktif sudah diperiksa.")
