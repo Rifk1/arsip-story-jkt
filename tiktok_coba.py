@@ -168,10 +168,10 @@ def download_via_musicaldown(browser, target_urls):
 
 
 with open(ACCOUNTS_FILE, encoding="utf-8") as f:
-    usernames = ["jkt48.lily"]  # Kembalikan ke [line.strip().lstrip("@") for line in f if line.strip()] setelah tes selesai
+    usernames = ["kathrinjkt48"]  # Kembalikan ke [line.strip().lstrip("@") for line in f if line.strip()] setelah tes selesai
 
 cookies = load_netscape_cookies(COOKIES_FILE)
-archived_ids = set()  # Kembalikan ke load_archive(ARCHIVE_FILE) setelah tes selesai
+archived_ids = Kembalikan ke load_archive(ARCHIVE_FILE)  #  set() setelah tes selesai
 
 with sync_playwright() as p:
     browser = p.chromium.launch(
