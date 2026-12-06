@@ -1,0 +1,46 @@
+name: Sementara - Backup IG Feed Privat
+
+on:
+  workflow_dispatch:
+
+jobs:
+  backup-feed:
+    runs-on: ubuntu-latest
+    env:
+      TZ: Asia/Jakarta
+    steps:
+      - name: Ambil file dari repositori
+        uses: actions/checkout@v5
+
+      - name: Siapkan Python 3.12
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: Pasang ffmpeg, gallery-dl & rclone
+        run: |
+          sudo apt-get update && sudo apt-get install -y ffmpeg
+          pip install -U gallery-dl
+          curl https://rclone.org/install.sh | sudo bash
+
+      - name: Pulihkan Cookies IG dan Konfigurasi rclone
+        env:
+          RCLONE_CONF: ${{ secrets.RCLONE_CONF }}
+          IG_COOKIES: ${{ secrets.IG_COOKIES }}
+        run: |
+          mkdir -p ~/.config/rclone
+          printf '%s\n' "$RCLONE_CONF" > ~/.config/rclone/rclone.conf
+          printf '%s\n' "$IG_COOKIES" > cookies.txt
+
+      - name: Tarik riwayat feed dari Google Drive
+        run: |
+          rclone copy gdrive:Backup_Story_JKT/riwayat_feed.txt . || true
+
+      - name: Jalankan Download IG Feed
+        run: |
+          python ig_feed.py
+
+      - name: Upload hasil feed & riwayat ke Google Drive
+        run: |
+          [ -d ig_feed/instagram ] && rclone copy ig_feed/instagram gdrive:Backup_Story_JKT/instagram_feed --create-empty-src-dirs -v || true
+          [ -f riwayat_feed.txt ] && rclone copyto riwayat_feed.txt gdrive:Backup_Story_JKT/riwayat_feed.txt -v || true
