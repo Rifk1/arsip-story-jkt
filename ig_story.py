@@ -27,6 +27,7 @@ for idx, user in enumerate(usernames, 1):
         sys.executable, "-m", "gallery_dl",
         "--cookies", COOKIES_FILE,
         "--download-archive", ARCHIVE_FILE,
+        "--sleep-request", "3.0-6.0",
         "-d", OUTPUT_DIR,
         "-o", "extractor.instagram.filename={username}_{date:%Y%m%d}_{media_id}.{extension}",
         story_url
@@ -47,7 +48,7 @@ for idx, user in enumerate(usernames, 1):
         print(f"[WARN] Catatan gallery-dl: {result.stderr.strip()}")
 
     if idx < len(usernames):
-        jeda = random.randint(3, 6)
+        jeda = random.randint(8, 15)
         print(f"Menunggu {jeda} detik sebelum lanjut ke akun berikutnya...\n")
         time.sleep(jeda)
 
