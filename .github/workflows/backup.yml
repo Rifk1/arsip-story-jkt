@@ -2,7 +2,11 @@ name: Auto Backup IG & TikTok Story
 
 on:
   schedule:
-    - cron: '43 0,6,12,18 * * *' # Jalan jam 07:43, 13:43, 19:43, dan 01:43 WIB
+    # Opsi A (Paling Aman - 1x sehari jam 21:43 WIB):
+    #- cron: '43 14 * * *'
+
+    # Opsi B (2x sehari jam 09:43 & 21:43 WIB):
+    - cron: '43 2,14 * * *'
   workflow_dispatch:
 
 jobs:
